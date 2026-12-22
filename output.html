@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>歌詞出力</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #00ff00; }
+  body.live { cursor: none; }
+  #stage { position: fixed; inset: 0; }
+  .line {
+    position: absolute; left: 4vw; right: 4vw;
+    text-align: center; white-space: pre; line-height: 1.25;
+    paint-order: stroke fill;
+  }
+  .idle, .wrap { display: inline-block; transform-origin: 50% 60%; }
+  .ch { display: inline-block; transform-origin: 50% 70%; }
+  #hint {
+    position: fixed; left: 12px; bottom: 12px; padding: 6px 10px;
+    font: 14px sans-serif; color: #fff; background: rgba(0,0,0,.6); border-radius: 4px;
+    transition: opacity .5s;
+  }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hint">ダブルクリック / F キーで全画面</div>
+<script>
+const isPreview = new URLSearchParams(location.search).has('preview');
+const stage = document.getElementById('stage');
+const hint = document.getElementById('hint');
+let currentKey = null;
+let currentEl = null;
+let settings = null;
+
+if (isPreview) hint.remove();
+else {
+  document.body.classList.add('live');
+  setTimeout(() => hint.style.opacity = 0, 4000);
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+if (!isPreview) {
+  document.addEventListener('dblclick', toggleFullscreen);
+  document.addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') toggleFullscreen(); });
+}
+
+// ---------- 見た目 ----------
+function applyStyle(el, s) {
+  el.style.color = s.color;
+  el.style.fontFamily = s.font;
+  el.style.fontWeight = s.weight;
+  el.style.fontSize = s.size + 'vh';
+  el.style.webkitTextStroke = (s.stroke / 100 * 2) + 'em ' + s.strokeColor;
+  el.style.letterSpacing = s.spacing + 'em';
+  el.style.top = el.style.bottom = el.style.transform = '';
+  if (s.position === 'top') el.style.top = s.margin + 'vh';
+  else if (s.position === 'center') { el.style.top = '50%'; el.style.transform = 'translateY(-50%)'; }
+  else el.style.bottom = s.margin + 'vh';
+}
+
+// 長い行は横幅に収まるまで縮小
+function fit(el, s) {
+  const inner = el.firstChild;
+  if (!inner) return;
+  const avail = el.clientWidth;
+  const w = inner.getBoundingClientRect().width;
+  if (w > avail && w > 0) el.style.fontSize = (s.size * avail / w * 0.98) + 'vh';
+}
+
+// .line > .idle（ループの動き）> .wrap（登場/退場）> .ch（1文字ずつ）
+function build(el, text) {
+  el.textContent = '';
+  const idle = document.createElement('span'); idle.className = 'idle';
+  const wrap = document.createElement('span'); wrap.className = 'wrap';
+  for (const c of text) {
+    if (c === '\n') { wrap.appendChild(document.createTextNode('\n')); continue; }
+    const ch = document.createElement('span');
+    ch.className = 'ch';
+    ch.textContent = c === ' ' ? ' ' : c;
+    wrap.appendChild(ch);
+  }
+  idle.appendChild(wrap);
+  el.appendChild(idle);
+}
+
+// ---------- 動き ----------
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+
+function animIn(el, s) {
+  const wrap = el.querySelector('.wrap');
+  const chars = [...el.querySelectorAll('.ch')];
+  const d = s.fade, st = s.stagger;
+  const list = [];
+  const whole = (kf, o = {}) => list.push(wrap.animate(kf, { duration: d, easing: EASE, fill: 'backwards', ...o }));
+  const each = (kf, o = {}) => chars.forEach((c, i) =>
+    list.push(c.animate(kf, { duration: d, easing: EASE, delay: i * st, fill: 'backwards', ...o })));
+
+  switch (s.anim) {
+    case 'none': break;
+    case 'fade': whole([{ opacity: 0 }, { opacity: 1 }]); break;
+    case 'slideUp': whole([{ opacity: 0, transform: 'translateY(.5em)' }, { opacity: 1, transform: 'none' }]); break;
+    case 'slideRight': whole([{ opacity: 0, transform: 'translateX(-1.5em)' }, { opacity: 1, transform: 'none' }]); break;
+    case 'zoom': whole([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }]); break;
+    case 'slam': whole([
+      { opacity: 0, transform: 'scale(1.9)' },
+      { opacity: 1, transform: 'scale(.94)', offset: .55 },
+      { opacity: 1, transform: 'none' }], { easing: 'ease-out' }); break;
+    case 'blur': whole([{ opacity: 0, filter: 'blur(.35em)' }, { opacity: 1, filter: 'blur(0)' }]); break;
+    case 'glitch': whole([
+      { opacity: 0, transform: 'translateX(-.12em) skewX(25deg)' },
+      { opacity: 1, transform: 'translateX(.1em) skewX(-18deg)', offset: .15 },
+      { opacity: .2, transform: 'translateX(-.06em)', offset: .3 },
+      { opacity: 1, transform: 'translateX(.05em) skewX(10deg)', offset: .45 },
+      { opacity: .6, transform: 'translateX(-.02em)', offset: .6 },
+      { opacity: 1, transform: 'none' }], { easing: 'linear' }); break;
+    case 'type': each([{ opacity: 0 }, { opacity: 1 }], { duration: 1, easing: 'linear' }); break;
+    case 'charFade': each([{ opacity: 0 }, { opacity: 1 }]); break;
+    case 'charRise': each([{ opacity: 0, transform: 'translateY(.6em)' }, { opacity: 1, transform: 'none' }]); break;
+    case 'charPop': each([
+      { opacity: 0, transform: 'scale(0)' },
+      { opacity: 1, transform: 'scale(1.3)', offset: .6 },
+      { opacity: 1, transform: 'none' }]); break;
+    case 'charDrop': each([
+      { opacity: 0, transform: 'translateY(-1.2em) rotate(-25deg)' },
+      { opacity: 1, transform: 'translateY(.08em) rotate(4deg)', offset: .7 },
+      { opacity: 1, transform: 'none' }]); break;
+  }
+  return Promise.all(list.map(a => a.finished)).catch(() => {});
+}
+
+function animOut(el, s) {
+  const wrap = el.querySelector('.wrap');
+  const kf = {
+    fade: [{ opacity: 1 }, { opacity: 0 }],
+    slideUp: [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-.5em)' }],
+    slideDown: [{ opacity: 1 }, { opacity: 0, transform: 'translateY(.5em)' }],
+    zoom: [{ opacity: 1 }, { opacity: 0, transform: 'scale(1.35)' }],
+    shrink: [{ opacity: 1 }, { opacity: 0, transform: 'scale(.6)' }],
+    blur: [{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(.35em)' }],
+    glitch: [
+      { opacity: 1, transform: 'none' },
+      { opacity: .3, transform: 'translateX(.1em) skewX(-20deg)', offset: .3 },
+      { opacity: 1, transform: 'translateX(-.08em) skewX(15deg)', offset: .5 },
+      { opacity: 0, transform: 'translateX(.2em) skewX(-30deg)' }],
+  }[s.animOut];
+  if (!kf || !wrap) { el.remove(); return; }
+  wrap.animate(kf, { duration: s.fade * 0.8, easing: 'ease-in', fill: 'forwards' })
+    .finished.then(() => el.remove(), () => el.remove());
+}
+
+function startIdle(el, s) {
+  const idle = el.querySelector('.idle');
+  const chars = [...el.querySelectorAll('.ch')];
+  if (!idle) return;
+  const beat = 60000 / (s.bpm || 120);
+  const loop = { iterations: Infinity, easing: 'ease-in-out' };
+  switch (s.idle) {
+    case 'float':
+      idle.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-.08em)' }, { transform: 'translateY(0)' }],
+        { ...loop, duration: beat * 4 }); break;
+    case 'pulse':
+      idle.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(1)' }],
+        { ...loop, duration: beat, easing: 'ease-out' }); break;
+    case 'wave':
+      chars.forEach((c, i) => c.animate(
+        [{ transform: 'translateY(0)' }, { transform: 'translateY(-.15em)' }, { transform: 'translateY(0)' }],
+        { ...loop, duration: beat * 2, delay: -(chars.length - i) * beat / 8 })); break;
+    case 'shake':
+      idle.animate([
+        { transform: 'translate(0,0)' }, { transform: 'translate(.02em,-.015em)' },
+        { transform: 'translate(-.02em,.01em)' }, { transform: 'translate(.015em,.02em)' },
+        { transform: 'translate(-.01em,-.02em)' }, { transform: 'translate(0,0)' }],
+        { iterations: Infinity, duration: 260, easing: 'linear' }); break;
+  }
+}
+
+function restartIdle(el, s) {
+  el.querySelector('.idle')?.getAnimations().forEach(a => a.cancel());
+  el.querySelectorAll('.ch').forEach(c => c.getAnimations().forEach(a => a.cancel()));
+  startIdle(el, s);
+}
+
+// ---------- 描画 ----------
+function render(msg) {
+  const prevSettings = settings;
+  settings = msg.settings;
+  document.body.style.background = settings.bg;
+  if (msg.replay) currentKey = null;
+
+  if (msg.key === currentKey && currentEl) {
+    // 同じキュー: 歌詞修正や設定変更をその場で反映（動きは付けない）
+    const el = currentEl;
+    el._settings = settings;
+    const textChanged = el.dataset.text !== msg.text;
+    if (textChanged) { build(el, msg.text); el.dataset.text = msg.text; }
+    applyStyle(el, settings);
+    fit(el, settings);
+    if (textChanged || !prevSettings || prevSettings.idle !== settings.idle || prevSettings.bpm !== settings.bpm) {
+      restartIdle(el, settings);
+    }
+    return;
+  }
+  currentKey = msg.key;
+
+  // 退場はその行が出たときの設定（＝前の曲の動き）で行う
+  if (currentEl) { animOut(currentEl, currentEl._settings || settings); currentEl = null; }
+  if (!msg.text) return;
+
+  const el = document.createElement('div');
+  el.className = 'line';
+  el.dataset.text = msg.text;
+  el._settings = settings;
+  build(el, msg.text);
+  applyStyle(el, settings);
+  stage.appendChild(el);
+  fit(el, settings);
+  currentEl = el;
+  animIn(el, settings).then(() => { if (currentEl === el) startIdle(el, settings); });
+}
+
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'render') render(e.data);
+});
+window.addEventListener('resize', () => {
+  if (currentEl && settings) { applyStyle(currentEl, settings); fit(currentEl, settings); }
+});
+
+// 操作画面に接続を知らせる（再読み込みしても復帰できる）
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('lyric-cue') : null;
+if (bc) bc.onmessage = e => { if (e.data && e.data.type === 'render') render(e.data); };
+const parentWin = window.opener || (window.parent !== window ? window.parent : null);
+if (parentWin) parentWin.postMessage({ type: 'hello', preview: isPreview }, '*');
+if (bc) bc.postMessage({ type: 'hello', preview: isPreview });
+</script>
+</body>
+</html>

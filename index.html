@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>LYRIC CUE - 操作画面</title>
+<style>
+  :root { --bg:#16181d; --panel:#1f232a; --line:#333a45; --text:#e8eaee; --dim:#8a93a3; --accent:#ff3d7f; --ok:#3ddc84; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Yu Gothic UI","Meiryo",sans-serif; height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:14px; padding:8px 14px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; letter-spacing:.1em; }
+  .keys { margin-left:auto; color:var(--dim); font-size:12px; }
+  #outStatus { font-size:12px; padding:2px 8px; border-radius:10px; background:#3a2020; color:#ff8a8a; }
+  #outStatus.on { background:#1d3527; color:var(--ok); }
+  main { flex:1; display:grid; grid-template-columns:230px 1fr 330px; min-height:0; }
+  section { padding:12px; overflow:auto; border-right:1px solid var(--line); }
+  section:last-child { border-right:none; }
+  h2 { font-size:12px; color:var(--dim); margin:0 0 8px; letter-spacing:.08em; }
+  h2:not(:first-child) { margin-top:18px; }
+  button { background:#2b313b; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
+  button:hover { background:#363e4a; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:bold; }
+  .row { display:flex; gap:6px; margin-top:8px; flex-wrap:wrap; }
+  .row > button { flex:1; }
+  #songs { list-style:none; margin:0; padding:0; }
+  #songs li { padding:8px 10px; border-radius:6px; cursor:pointer; margin-bottom:4px; background:var(--panel); display:flex; gap:8px; }
+  #songs li .n { color:var(--dim); width:1.2em; }
+  #songs li.active { background:var(--accent); color:#fff; }
+  #songs li.active .n { color:#fff; }
+  .previewWrap { position:relative; width:100%; aspect-ratio:16/9; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .previewWrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; }
+  #nowNext { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+  #nowNext > div { background:var(--panel); border-radius:6px; padding:8px 10px; min-height:56px; }
+  #nowNext label { font-size:11px; color:var(--dim); display:block; }
+  #nowText { font-size:18px; font-weight:bold; white-space:pre-wrap; }
+  #nextText { font-size:15px; color:var(--dim); white-space:pre-wrap; }
+  #live .row button { padding:12px; font-size:15px; }
+  /* 中央列: プレビューとボタンは固定し、歌詞一覧だけスクロール */
+  #live { display:flex; flex-direction:column; overflow:hidden; }
+  #live > .previewWrap { flex:none; width:min(100%, calc(38vh * 16 / 9)); align-self:center; }
+  #live > #nowNext, #live > .row { flex:none; }
+  #cues { list-style:none; margin:10px 0 0; padding:0 0 50vh; flex:1; min-height:0; overflow:auto; position:relative; }
+  #cues li { padding:5px 10px; border-radius:4px; cursor:pointer; white-space:pre-wrap; display:flex; gap:10px; }
+  #cues li:hover { background:var(--panel); }
+  #cues li .n { color:var(--dim); width:2em; text-align:right; flex:none; }
+  #cues li.blankcue { color:var(--dim); font-style:italic; }
+  #cues li.current { background:var(--accent); color:#fff; }
+  #cues li.current .n { color:#fff; }
+  #cues li.section { cursor:default; color:#7fb0ff; font-size:12px; padding-top:10px; }
+  #cues li.section:hover { background:none; }
+  #cues li.end { color:var(--dim); }
+  #cues li .t { flex:1; }
+  #cues li .tags { flex:none; align-self:center; font-size:11px; font-style:normal; padding:0 6px; border-radius:8px; background:#1d2c45; color:#9cc2ff; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cues li.current .tags { background:rgba(255,255,255,.25); color:#fff; }
+  .lineTool { background:var(--panel); border-radius:6px; padding:8px; margin-top:8px; }
+  .lineTool .setting { grid-template-columns:70px 1fr; }
+  #lineInfo { font-size:12px; color:var(--dim); margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  input, select, textarea { background:#12151a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; width:100%; }
+  textarea { height:300px; resize:vertical; font-size:13px; }
+  .hint { color:var(--dim); font-size:12px; margin:6px 0 0; }
+  .hint code { color:#cfd6e2; background:#2b313b; padding:0 4px; border-radius:3px; }
+  .setting { display:grid; grid-template-columns:96px 1fr; align-items:center; gap:8px; margin-bottom:6px; }
+  .setting label { color:var(--dim); font-size:12px; }
+  .setting .pair { display:flex; gap:6px; align-items:center; }
+  .setting .pair output { width:3em; text-align:right; color:var(--dim); font-size:12px; }
+  input[type=color] { padding:0; height:30px; }
+  input[type=checkbox] { width:auto; margin:0; }
+  .check { display:flex; align-items:center; gap:8px; margin:8px 0 0; cursor:pointer; }
+  .editTarget { padding:6px 10px; border-radius:6px; background:var(--panel); font-weight:bold; font-size:13px; }
+  .editTarget.own { background:#3a2a10; color:#ffc46b; }
+  #songs li .badge { margin-left:auto; font-size:11px; padding:0 6px; border-radius:8px; background:#3a2a10; color:#ffc46b; align-self:center; }
+  #songs li.active .badge { background:rgba(255,255,255,.25); color:#fff; }
+  input[type=range] { padding:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LYRIC CUE</h1>
+  <button id="openOut" class="primary">出力ウィンドウを開く</button>
+  <span id="outStatus">出力: 未接続</span>
+  <span class="keys">次: Space / → / PgDn　前: ← / PgUp　消す: B / .　曲: ↑ ↓</span>
+</header>
+<main>
+  <section id="setlist">
+    <h2>セットリスト</h2>
+    <ol id="songs"></ol>
+    <div class="row"><button id="addSong">＋ 曲</button><button id="delSong">削除</button></div>
+    <div class="row"><button id="upSong">↑ 上へ</button><button id="downSong">↓ 下へ</button></div>
+    <h2>保存</h2>
+    <div class="row"><button id="exportBtn">書き出し</button><button id="importBtn">読み込み</button></div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <p class="hint">内容はこのブラウザに自動保存されます。本番PCへ移すときや念のためのバックアップに「書き出し」を使ってください。</p>
+  </section>
+
+  <section id="live">
+    <div class="previewWrap"><iframe id="preview" src="output.html?preview=1"></iframe></div>
+    <div id="nowNext">
+      <div><label>NOW</label><div id="nowText"></div></div>
+      <div><label>NEXT</label><div id="nextText"></div></div>
+    </div>
+    <div class="row">
+      <button id="prevBtn">◀ 前</button>
+      <button id="blankBtn">消す (B)</button>
+      <button id="nextBtn" class="primary">次 ▶</button>
+    </div>
+    <ol id="cues"></ol>
+  </section>
+
+  <section id="side">
+    <h2>歌詞編集</h2>
+    <input id="titleInput" placeholder="曲名">
+    <textarea id="lyricsInput" style="margin-top:6px" placeholder="ここに歌詞を貼り付け（1行 = 1キュー）"></textarea>
+    <p class="hint">
+      1行が1回の表示です。空行は無視されます。<br>
+      <code> / </code>（前後に半角スペース）で画面上の改行<br>
+      <code>---</code> だけの行は「何も出さない」キュー（間奏など）<br>
+      <code># Aメロ</code> のように # で始まる行は見出し（出力されません）
+    </p>
+
+    <h2>行ごとの設定</h2>
+    <div class="lineTool">
+      <div id="lineInfo">歌詞欄で行をクリックすると、その行の設定をここで変えられます</div>
+      <div class="setting"><label>登場</label><select data-line="anim"></select></div>
+      <div class="setting"><label>退場</label><select data-line="animOut"></select></div>
+      <div class="setting"><label>表示中</label><select data-line="idle"></select></div>
+      <div class="setting"><label>位置</label><select data-line="position"></select></div>
+      <div class="setting"><label>文字色</label><div class="pair"><input type="checkbox" id="lineColorOn" title="この行の文字色を変える"><input type="color" data-line="color" style="flex:1"></div></div>
+      <div class="setting"><label>サイズ</label><input type="number" min="3" max="25" step="0.5" data-line="size" placeholder="（そのまま）"></div>
+      <div class="setting"><label>長さ(ms)</label><input type="number" min="0" max="2000" step="50" data-line="fade" placeholder="（そのまま）"></div>
+      <div class="row"><button id="linePreview">▶ この行を試す</button><button id="lineClear">設定を外す</button></div>
+    </div>
+    <p class="hint">
+      変えた内容はすぐ歌詞の行頭に <code>{anim=charPop color=#ff0000}</code> のような形で書き込まれます（手で書いてもOK）。<br>
+      見出し行（<code># サビ</code>）を選ぶと、次の見出しまでの全行にまとめて効きます。行の設定は見出しの設定より優先されます。
+    </p>
+
+    <h2>表示設定</h2>
+    <div id="editTarget" class="editTarget"></div>
+    <label class="check"><input type="checkbox" id="perSong"> この曲だけの見た目・動きにする</label>
+    <div class="row"><button id="copyToAll" hidden>この曲の設定を全曲共通にコピー</button></div>
+    <p class="hint">チェックを入れると、今の共通設定をコピーしてこの曲専用に編集できます。背景色は抜けを安定させるため、いつも全曲共通です。</p>
+    <div class="setting"><label>背景</label>
+      <div class="pair">
+        <select data-setting="bgPreset" style="flex:1">
+          <option value="#00ff00">グリーン</option>
+          <option value="#0000ff">ブルー</option>
+          <option value="#000000">黒</option>
+          <option value="custom">カスタム</option>
+        </select>
+        <input type="color" data-setting="bg" style="width:44px">
+      </div>
+    </div>
+    <div class="setting"><label>文字色</label><input type="color" data-setting="color"></div>
+    <div class="setting"><label>フチ色</label><input type="color" data-setting="strokeColor"></div>
+    <div class="setting"><label>フチの太さ</label><div class="pair"><input type="range" min="0" max="12" step="0.5" data-setting="stroke"><output></output></div></div>
+    <div class="setting"><label>文字サイズ</label><div class="pair"><input type="range" min="3" max="25" step="0.5" data-setting="size"><output></output></div></div>
+    <div class="setting"><label>位置</label>
+      <select data-setting="position"><option value="bottom">下</option><option value="center">中央</option><option value="top">上</option></select>
+    </div>
+    <div class="setting"><label>端からの距離</label><div class="pair"><input type="range" min="0" max="40" step="1" data-setting="margin"><output></output></div></div>
+    <div class="setting"><label>フォント</label>
+      <select data-setting="font">
+        <option value='"Noto Sans JP","Yu Gothic","Meiryo",sans-serif'>ゴシック</option>
+        <option value='"Noto Serif JP","Yu Mincho","MS Mincho",serif'>明朝</option>
+        <option value='"M PLUS Rounded 1c","Kosugi Maru","HG丸ｺﾞｼｯｸM-PRO",sans-serif'>丸ゴシック</option>
+        <option value='"BIZ UDPGothic","Meiryo",sans-serif'>UDゴシック</option>
+      </select>
+    </div>
+    <div class="setting"><label>太さ</label>
+      <select data-setting="weight"><option value="400">標準</option><option value="700">太字</option><option value="900">極太</option></select>
+    </div>
+    <div class="setting"><label>字間</label><div class="pair"><input type="range" min="-0.1" max="0.4" step="0.01" data-setting="spacing"><output></output></div></div>
+    <p class="hint">クロマキーで抜くときは、文字の色にグリーン系を使わず、フチを付けると輪郭がきれいに抜けます。</p>
+
+    <h2>動き</h2>
+    <div class="setting"><label>登場</label>
+      <select data-setting="anim">
+        <option value="none">なし（パッと出る）</option>
+        <option value="fade">フェード</option>
+        <option value="slideUp">下から</option>
+        <option value="slideRight">左から</option>
+        <option value="zoom">ズームイン</option>
+        <option value="slam">ドン！（大→小）</option>
+        <option value="glitch">グリッチ</option>
+        <option value="blur">ぼかし</option>
+        <option value="type">タイプライター（1文字ずつ）</option>
+        <option value="charFade">1文字ずつフェード</option>
+        <option value="charRise">1文字ずつ下から</option>
+        <option value="charPop">1文字ずつポップ</option>
+        <option value="charDrop">1文字ずつ落ちてくる</option>
+      </select>
+    </div>
+    <div class="setting"><label>退場</label>
+      <select data-setting="animOut">
+        <option value="none">なし（パッと消える）</option>
+        <option value="fade">フェード</option>
+        <option value="slideUp">上へ</option>
+        <option value="slideDown">下へ</option>
+        <option value="zoom">広がって消える</option>
+        <option value="shrink">縮んで消える</option>
+        <option value="glitch">グリッチ</option>
+        <option value="blur">ぼかし</option>
+      </select>
+    </div>
+    <div class="setting"><label>表示中</label>
+      <select data-setting="idle">
+        <option value="none">止まる</option>
+        <option value="float">ふわふわ</option>
+        <option value="pulse">ビートで脈打つ</option>
+        <option value="wave">文字が波打つ</option>
+        <option value="shake">小刻みに震える</option>
+      </select>
+    </div>
+    <div class="setting"><label>動きの長さ(ms)</label><div class="pair"><input type="range" min="0" max="2000" step="50" data-setting="fade"><output></output></div></div>
+    <div class="setting"><label>文字の間隔(ms)</label><div class="pair"><input type="range" min="0" max="200" step="5" data-setting="stagger"><output></output></div></div>
+    <div class="setting"><label>BPM</label><div class="pair"><input type="number" min="40" max="300" step="1" data-setting="bpm" style="flex:1"><button id="tapBtn" title="曲に合わせて4回以上叩く">TAP</button></div></div>
+    <div class="row"><button id="replayBtn">▶ プレビューで動きを試す</button></div>
+    <p class="hint">
+      「文字の間隔」は1文字ずつ系の登場で使います。「BPM」は脈打つ・波打つの速さです（TAPボタンで合わせられます）。<br>
+      ぼかし・フェード中は文字が半透明になり、クロマキーだと一瞬緑がかって見えることがあります。気になる場合は短めに。
+    </p>
+  </section>
+</main>
+
+<script>
+const STORE_KEY = 'lyricCue.v1';
+const DEFAULT_SETTINGS = {
+  bgPreset: '#00ff00', bg: '#00ff00', color: '#ffffff', strokeColor: '#1a1030', stroke: 5,
+  size: 9, position: 'bottom', margin: 8, font: '"Noto Sans JP","Yu Gothic","Meiryo",sans-serif',
+  weight: '900', spacing: 0.04, fade: 400,
+  anim: 'slideUp', animOut: 'fade', idle: 'none', stagger: 40, bpm: 120,
+};
+const DEFAULT_SONGS = [
+  { title: '好きすぎて滅！', lyrics: '' },
+  { title: '動作テスト用', lyrics: '# イントロ\n---\n# テスト\nこれは動作確認用のサンプルです\n1行が1回の表示になります\n2行に分けたいときは / こう書きます\nとても長い行は画面の横幅に収まるように自動で文字が小さくなります、こんなふうに\n{anim=charPop color=#ffd400} この行だけ黄色でポップ\n# 盛り上がり {anim=slam idle=pulse}\nこの見出しの下は全部ドン！で出て\nビートで脈打ちます\n{anim=charDrop} 行の設定は見出しより優先\n---\nおしまい' },
+];
+
+let state = load();
+let outWin = null;
+const preview = document.getElementById('preview');
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('lyric-cue') : null;
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && Array.isArray(s.songs) && s.songs.length) {
+      s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
+      s.cueIdx = -1; s.blank = false;   // 起動時は必ず何も出さない状態から
+      s.songIdx = Math.min(s.songIdx || 0, s.songs.length - 1);
+      return s;
+    }
+  } catch (e) {}
+  return { songs: DEFAULT_SONGS.map(x => ({ ...x })), songIdx: 0, cueIdx: -1, blank: false, settings: { ...DEFAULT_SETTINGS } };
+}
+function save() {
+  localStorage.setItem(STORE_KEY, JSON.stringify({ songs: state.songs, songIdx: state.songIdx, settings: state.settings }));
+}
+
+// 行タグ {anim=charPop color=#ff0000 size=12} を読む
+const LINE_TAG_RE = /^\{([^{}]*)\}\s*/;
+const SECTION_TAG_RE = /\{([^{}]*)\}/;
+function parseTag(str) {
+  const o = {};
+  for (const tok of (str || '').trim().split(/\s+/)) {
+    const m = tok.match(/^([a-zA-Z]+)=(.+)$/);
+    if (!m) continue;
+    const k = m[1];
+    if (GLOBAL_ONLY.includes(k) || !(k in DEFAULT_SETTINGS)) continue;
+    let v = m[2];
+    if (typeof DEFAULT_SETTINGS[k] === 'number') { v = Number(v); if (isNaN(v)) continue; }
+    o[k] = v;
+  }
+  return o;
+}
+function tagString(o) {
+  const parts = Object.entries(o).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}=${v}`);
+  return parts.length ? `{${parts.join(' ')}}` : '';
+}
+
+function parseCues(text) {
+  const items = [];  // 見出しも含めた一覧
+  const cues = [];   // 実際に出すキューのみ
+  let sectionOver = {};
+  for (const raw of (text || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('#')) {
+      // 見出しのタグは、次の見出しまでの全行に効く
+      const rest = line.slice(1);
+      const m = rest.match(SECTION_TAG_RE);
+      sectionOver = m ? parseTag(m[1]) : {};
+      items.push({ section: rest.replace(SECTION_TAG_RE, '').trim(), over: sectionOver });
+      continue;
+    }
+    const m = line.match(LINE_TAG_RE);
+    const own = m ? parseTag(m[1]) : {};
+    const body = m ? line.slice(m[0].length) : line;
+    if (!body) continue;
+    const over = { ...sectionOver, ...own };
+    const cue = body === '---'
+      ? { text: '', blank: true, index: cues.length, over, own }
+      : { text: body.replace(/\s+\/\s+/g, '\n'), index: cues.length, over, own };
+    cues.push(cue);
+    items.push(cue);
+  }
+  return { items, cues };
+}
+
+// その行で実際に使う設定（共通 → 曲 → 見出し → 行 の順に上書き）
+function cueSettings(cue) {
+  const base = effective();
+  if (!cue || !cue.over || !Object.keys(cue.over).length) return base;
+  return { ...base, ...cue.over };
+}
+
+const song = () => state.songs[state.songIdx];
+const parsed = () => parseCues(song().lyrics);
+
+function currentText() {
+  const { cues } = parsed();
+  if (state.blank || state.cueIdx < 0 || state.cueIdx >= cues.length) return '';
+  return cues[state.cueIdx].text;
+}
+
+// 背景は抜けを安定させるため常に全曲共通
+const GLOBAL_ONLY = ['bg', 'bgPreset'];
+// 今の曲で実際に使う設定（曲ごとの設定があればそれを優先）
+function effective() {
+  const own = song().settings;
+  if (!own) return state.settings;
+  const s = { ...state.settings, ...own };
+  GLOBAL_ONLY.forEach(k => s[k] = state.settings[k]);
+  return s;
+}
+// 設定パネルで編集している先
+function editTarget(key) {
+  if (GLOBAL_ONLY.includes(key)) return state.settings;
+  return song().settings || state.settings;
+}
+
+function send() {
+  const msg = {
+    type: 'render',
+    text: currentText(),
+    key: [state.songIdx, state.cueIdx, state.blank].join(':'),
+    settings: cueSettings(parsed().cues[state.cueIdx]),
+  };
+  if (outWin && !outWin.closed) outWin.postMessage(msg, '*');
+  if (preview.contentWindow) preview.contentWindow.postMessage(msg, '*');
+  if (bc) bc.postMessage(msg);
+}
+
+// ---------- 操作 ----------
+function next() {
+  const n = parsed().cues.length;
+  state.cueIdx = Math.min(state.cueIdx + 1, n);
+  state.blank = false;
+  update();
+}
+function prev() {
+  state.cueIdx = Math.max(state.cueIdx - 1, -1);
+  state.blank = false;
+  update();
+}
+function toggleBlank() {
+  state.blank = !state.blank;
+  update();
+}
+function jump(i) {
+  state.cueIdx = i; state.blank = false; update();
+}
+function selectSong(i) {
+  if (i < 0 || i >= state.songs.length) return;
+  state.songIdx = i; state.cueIdx = -1; state.blank = false;
+  renderEditor();
+  renderSettings();
+  update();
+}
+
+// ---------- 画面描画 ----------
+function update() {
+  save();
+  renderSongs();
+  renderCues();
+  send();
+}
+
+function renderSongs() {
+  const ol = document.getElementById('songs');
+  ol.innerHTML = '';
+  state.songs.forEach((s, i) => {
+    const li = document.createElement('li');
+    li.className = i === state.songIdx ? 'active' : '';
+    li.innerHTML = '<span class="n"></span><span class="t"></span>';
+    li.querySelector('.n').textContent = i + 1;
+    li.querySelector('.t').textContent = s.title || '(無題)';
+    if (s.settings) {
+      const b = document.createElement('span');
+      b.className = 'badge'; b.textContent = '個別'; b.title = 'この曲だけの見た目・動きを使用';
+      li.appendChild(b);
+    }
+    li.onclick = () => selectSong(i);
+    ol.appendChild(li);
+  });
+}
+
+// 行タグを一覧用の短い日本語に
+const TAG_NAMES = { color: '文字色', strokeColor: 'フチ色', stroke: 'フチ', size: 'サイズ', margin: '距離',
+  spacing: '字間', fade: '長さ', stagger: '文字間隔', bpm: 'BPM', font: 'フォント', weight: '太さ' };
+function optionLabel(key, value) {
+  const sel = document.querySelector(`#side select[data-setting="${key}"]`);
+  const opt = sel && [...sel.options].find(o => o.value === String(value));
+  return opt ? opt.textContent.replace(/（.*?）/g, '') : null;
+}
+function tagLabels(over) {
+  if (!over) return [];
+  return Object.entries(over).map(([k, v]) => {
+    if (k === 'anim') return '登場:' + (optionLabel(k, v) || v);
+    if (k === 'animOut') return '退場:' + (optionLabel(k, v) || v);
+    if (k === 'idle') return '表示中:' + (optionLabel(k, v) || v);
+    if (k === 'position') return '位置:' + (optionLabel(k, v) || v);
+    if (k === 'font' || k === 'weight') return (TAG_NAMES[k]) + ':' + (optionLabel(k, v) || v);
+    return (TAG_NAMES[k] || k) + (k === 'color' || k === 'strokeColor' ? '' : ':' + v);
+  });
+}
+
+function renderCues() {
+  const { items, cues } = parsed();
+  const ol = document.getElementById('cues');
+  const keepScroll = ol.scrollTop;  // 作り直しても位置が飛ばないように
+  ol.innerHTML = '';
+  let currentLi = null;
+  const add = (cls, num, text, onclick) => {
+    const li = document.createElement('li');
+    li.className = cls;
+    li.innerHTML = '<span class="n"></span><span class="t"></span>';
+    li.querySelector('.n').textContent = num;
+    li.querySelector('.t').textContent = text;
+    if (onclick) li.onclick = onclick;
+    ol.appendChild(li);
+    return li;
+  };
+  const addTags = (li, over, title) => {
+    const chips = tagLabels(over);
+    if (!chips.length) return;
+    const t = document.createElement('span');
+    t.className = 'tags'; t.textContent = chips.join('・'); t.title = title;
+    li.appendChild(t);
+  };
+  const start = add(state.cueIdx === -1 ? 'blankcue current' : 'blankcue', '', '（曲頭・何も出さない）', () => jump(-1));
+  if (state.cueIdx === -1) currentLi = start;
+  for (const it of items) {
+    if (it.section !== undefined) {
+      addTags(add('section', '', '■ ' + it.section), it.over, 'この見出し以下の全行に効く設定');
+      continue;
+    }
+    const cur = it.index === state.cueIdx;
+    const li = add((it.blank ? 'blankcue' : '') + (cur ? ' current' : ''), it.index + 1,
+      it.blank ? '（空白）' : it.text, () => jump(it.index));
+    addTags(li, it.own, 'この行だけの設定');
+    if (cur) currentLi = li;
+  }
+  const end = add('end' + (state.cueIdx >= cues.length ? ' current' : ''), '', '（曲終わり）', () => jump(cues.length));
+  if (state.cueIdx >= cues.length) currentLi = end;
+  // 一覧だけをスクロールして、今の行を上から2行目あたりに置く（次の歌詞が下に多く見える）
+  ol.scrollTop = keepScroll;
+  if (currentLi) {
+    const prevLi = currentLi.previousElementSibling;
+    const target = (prevLi || currentLi).offsetTop;
+    ol.scrollTo({ top: Math.max(0, target - 4), behavior: 'smooth' });
+  }
+
+  const nowCue = cues[state.cueIdx];
+  const nextCue = cues[state.cueIdx + 1];
+  document.getElementById('nowText').textContent =
+    state.blank ? '（消去中）' : nowCue ? (nowCue.blank ? '（空白）' : nowCue.text) : '';
+  document.getElementById('nextText').textContent =
+    nextCue ? (nextCue.blank ? '（空白）' : nextCue.text) : (state.cueIdx < cues.length ? '（曲終わり）' : '');
+  document.getElementById('blankBtn').textContent = state.blank ? '戻す (B)' : '消す (B)';
+}
+
+function renderEditor() {
+  document.getElementById('titleInput').value = song().title;
+  document.getElementById('lyricsInput').value = song().lyrics;
+  loadLineTool();
+}
+
+function renderSettings() {
+  const eff = effective();
+  document.querySelectorAll('[data-setting]').forEach(el => {
+    el.value = eff[el.dataset.setting];
+    const out = el.parentElement.querySelector('output');
+    if (out) out.textContent = el.value;
+  });
+  const own = !!song().settings;
+  document.getElementById('perSong').checked = own;
+  document.getElementById('editTarget').textContent = own
+    ? `編集中：「${song().title || '(無題)'}」だけの設定`
+    : '編集中：全曲共通の設定';
+  document.getElementById('editTarget').className = own ? 'editTarget own' : 'editTarget';
+  document.getElementById('copyToAll').hidden = !own;
+}
+
+// ---------- イベント ----------
+document.getElementById('nextBtn').onclick = next;
+document.getElementById('prevBtn').onclick = prev;
+document.getElementById('blankBtn').onclick = toggleBlank;
+
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select')) {
+    if (e.key === 'Escape') e.target.blur();
+    return;
+  }
+  const map = {
+    ' ': next, ArrowRight: next, PageDown: next, Enter: next,
+    ArrowLeft: prev, PageUp: prev, Backspace: prev,
+    b: toggleBlank, B: toggleBlank, '.': toggleBlank,
+    ArrowUp: () => selectSong(state.songIdx - 1),
+    ArrowDown: () => selectSong(state.songIdx + 1),
+  };
+  const fn = map[e.key];
+  if (fn) { e.preventDefault(); fn(); }
+});
+
+document.getElementById('titleInput').addEventListener('input', e => {
+  song().title = e.target.value; save(); renderSongs();
+});
+document.getElementById('lyricsInput').addEventListener('input', e => {
+  song().lyrics = e.target.value;
+  const n = parsed().cues.length;
+  if (state.cueIdx > n) state.cueIdx = n;
+  save(); renderCues(); send();
+});
+
+document.querySelectorAll('[data-setting]').forEach(el => {
+  el.addEventListener('input', () => {
+    const key = el.dataset.setting;
+    let v = el.value;
+    if (el.type === 'range' || el.type === 'number') v = Number(v);
+    if (key === 'bpm' && !(v >= 40 && v <= 300)) return;
+    editTarget(key)[key] = v;
+    if (key === 'bgPreset' && v !== 'custom') state.settings.bg = v;
+    if (key === 'bg') state.settings.bgPreset = 'custom';
+    renderSettings(); save(); send();
+  });
+});
+
+// この曲だけの設定 ON/OFF
+document.getElementById('perSong').addEventListener('change', e => {
+  if (e.target.checked) {
+    // 今の共通設定をコピーして、そこから編集する
+    const own = { ...state.settings };
+    GLOBAL_ONLY.forEach(k => delete own[k]);
+    song().settings = own;
+  } else {
+    if (!confirm(`「${song().title}」だけの設定を捨てて、全曲共通の設定に戻しますか？`)) {
+      e.target.checked = true; return;
+    }
+    delete song().settings;
+  }
+  renderSettings(); update();
+});
+// この曲の設定を全曲共通にコピー（個別設定の曲はそのまま）
+document.getElementById('copyToAll').onclick = () => {
+  if (!confirm('この曲の設定を「全曲共通の設定」にコピーしますか？\n（「個別」の付いた他の曲は変わりません）')) return;
+  Object.assign(state.settings, song().settings);
+  save(); send();
+};
+
+// ---------- 行ごとの設定パネル ----------
+const lyricsEl = document.getElementById('lyricsInput');
+const LINE_KEYS = ['anim', 'animOut', 'idle', 'position', 'color', 'size', 'fade'];
+document.querySelectorAll('select[data-line]').forEach(sel => {
+  const src = document.querySelector(`#side select[data-setting="${sel.dataset.line}"]`);
+  sel.innerHTML = '<option value="">（そのまま）</option>' + src.innerHTML;
+});
+
+function cursorLine() {
+  const v = lyricsEl.value, p = lyricsEl.selectionStart;
+  const start = v.lastIndexOf('\n', p - 1) + 1;
+  let end = v.indexOf('\n', p);
+  if (end < 0) end = v.length;
+  return { start, end, text: v.slice(start, end) };
+}
+function splitLine(text) {
+  const t = text.trim();
+  if (!t) return { kind: 'empty', tag: {} };
+  if (t.startsWith('#')) {
+    const m = t.match(SECTION_TAG_RE);
+    return { kind: 'section', tag: m ? parseTag(m[1]) : {}, body: t.replace(SECTION_TAG_RE, '').trim() };
+  }
+  const m = t.match(LINE_TAG_RE);
+  const body = m ? t.slice(m[0].length) : t;
+  return { kind: body ? 'lyric' : 'empty', tag: m ? parseTag(m[1]) : {}, body };
+}
+// カーソル行に対応するキュー（見出しならその下の最初の行）
+function cursorCue() {
+  const { start } = cursorLine();
+  const idx = parseCues(lyricsEl.value.slice(0, start)).cues.length;
+  return parsed().cues[idx];
+}
+
+function loadLineTool() {
+  const info = splitLine(cursorLine().text);
+  const tag = info.tag;
+  document.querySelectorAll('[data-line]').forEach(el => {
+    const k = el.dataset.line;
+    el.value = k === 'color' ? (tag.color || cueSettings(cursorCue()).color) : (tag[k] ?? '');
+  });
+  document.getElementById('lineColorOn').checked = 'color' in tag;
+  const disabled = info.kind === 'empty';
+  document.querySelectorAll('.lineTool select, .lineTool input, .lineTool button').forEach(el => el.disabled = disabled);
+  document.getElementById('lineInfo').textContent =
+    info.kind === 'empty' ? '歌詞欄で行をクリックすると、その行の設定をここで変えられます'
+    : info.kind === 'section' ? `見出し「${info.body.replace(/^#\s*/, '')}」以下の全行`
+    : `この行：${info.body === '---' ? '（空白）' : info.body}`;
+}
+
+function writeLine(tagObj) {
+  const { start, end, text } = cursorLine();
+  const info = splitLine(text);
+  if (info.kind === 'empty') return;
+  const tag = tagString(tagObj);
+  const line = info.kind === 'section' ? info.body + (tag ? ' ' + tag : '') : (tag ? tag + ' ' : '') + info.body;
+  lyricsEl.setRangeText(line, start, end, 'start');
+  lyricsEl.dispatchEvent(new Event('input'));
+}
+
+function toolTag() {
+  // パネルで扱わないキー（手書きの stroke など）は残す
+  const keep = { ...splitLine(cursorLine().text).tag };
+  LINE_KEYS.forEach(k => delete keep[k]);
+  const o = {};
+  ['anim', 'animOut', 'idle', 'position'].forEach(k => {
+    const v = document.querySelector(`[data-line="${k}"]`).value;
+    if (v) o[k] = v;
+  });
+  if (document.getElementById('lineColorOn').checked) o.color = document.querySelector('[data-line="color"]').value;
+  ['size', 'fade'].forEach(k => {
+    const v = document.querySelector(`[data-line="${k}"]`).value;
+    if (v !== '' && !isNaN(Number(v))) o[k] = Number(v);
+  });
+  return { ...keep, ...o };
+}
+
+lyricsEl.addEventListener('click', loadLineTool);
+lyricsEl.addEventListener('keyup', e => { if (e.key.startsWith('Arrow') || e.key === 'Home' || e.key === 'End' || e.key === 'PageUp' || e.key === 'PageDown') loadLineTool(); });
+document.querySelectorAll('.lineTool [data-line]').forEach(el => {
+  el.addEventListener('change', () => {
+    if (el.dataset.line === 'color') document.getElementById('lineColorOn').checked = true;
+    writeLine(toolTag());
+  });
+});
+document.getElementById('lineColorOn').addEventListener('change', () => writeLine(toolTag()));
+document.getElementById('lineClear').onclick = () => { writeLine({}); loadLineTool(); };
+document.getElementById('linePreview').onclick = () => previewCue(cursorCue());
+
+// 動きの試し再生（プレビューだけ。本番の出力には送らない）
+document.getElementById('replayBtn').onclick = () => {
+  const { cues } = parsed();
+  previewCue(cues[state.cueIdx] && !cues[state.cueIdx].blank ? cues[state.cueIdx] : cues.find(c => !c.blank));
+};
+function previewCue(cue) {
+  const text = cue && !cue.blank ? cue.text : 'サンプル テキスト';
+  const s = cueSettings(cue);
+  preview.contentWindow.postMessage({ type: 'render', text: '', key: 'replay-clear', settings: s }, '*');
+  setTimeout(() => {
+    preview.contentWindow.postMessage({ type: 'render', text, key: 'replay', replay: true, settings: s }, '*');
+  }, s.animOut === 'none' ? 0 : s.fade * 0.8 + 100);
+  // 少し後で本番と同じ状態に戻す
+  setTimeout(send, s.fade * 2 + 2500);
+};
+
+// TAPでBPM
+let taps = [];
+document.getElementById('tapBtn').onclick = () => {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now);
+  if (taps.length >= 4) {
+    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+    editTarget('bpm').bpm = Math.round(60000 / avg);
+    renderSettings(); save(); send();
+  }
+  if (taps.length > 8) taps.shift();
+};
+
+document.getElementById('addSong').onclick = () => {
+  state.songs.splice(state.songIdx + 1, 0, { title: '新しい曲', lyrics: '' });
+  selectSong(state.songIdx + 1);
+  document.getElementById('titleInput').select();
+};
+document.getElementById('delSong').onclick = () => {
+  if (state.songs.length <= 1) return alert('最後の1曲は削除できません');
+  if (!confirm(`「${song().title}」を削除しますか？`)) return;
+  state.songs.splice(state.songIdx, 1);
+  selectSong(Math.min(state.songIdx, state.songs.length - 1));
+};
+const moveSong = d => {
+  const i = state.songIdx, j = i + d;
+  if (j < 0 || j >= state.songs.length) return;
+  [state.songs[i], state.songs[j]] = [state.songs[j], state.songs[i]];
+  state.songIdx = j; update();
+};
+document.getElementById('upSong').onclick = () => moveSong(-1);
+document.getElementById('downSong').onclick = () => moveSong(1);
+
+document.getElementById('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify({ songs: state.songs, settings: state.settings }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'setlist-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+document.getElementById('importBtn').onclick = () => document.getElementById('importFile').click();
+document.getElementById('importFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (!Array.isArray(data.songs) || !data.songs.length) throw new Error('songs がありません');
+    state.songs = data.songs.map(s => {
+      const out = { title: String(s.title || ''), lyrics: String(s.lyrics || '') };
+      if (s.settings && typeof s.settings === 'object') out.settings = { ...s.settings };
+      return out;
+    });
+    state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+    state.songIdx = 0; state.cueIdx = -1; state.blank = false;
+    renderEditor(); renderSettings(); update();
+  } catch (err) { alert('読み込みに失敗しました: ' + err.message); }
+  e.target.value = '';
+};
+
+document.getElementById('openOut').onclick = () => {
+  outWin = window.open('output.html', 'lyricOutput', 'popup,width=960,height=540');
+};
+
+// 出力側（再読み込み含む）から hello が来たら現在の状態を送り直す
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'hello') {
+    if (!e.data.preview && e.source) outWin = e.source;
+    send();
+  }
+});
+if (bc) bc.onmessage = e => { if (e.data && e.data.type === 'hello') send(); };
+
+setInterval(() => {
+  const on = outWin && !outWin.closed;
+  const el = document.getElementById('outStatus');
+  el.className = on ? 'on' : '';
+  el.textContent = on ? '出力: 接続中' : '出力: 未接続';
+}, 1000);
+
+window.addEventListener('beforeunload', e => {
+  if (outWin && !outWin.closed) { e.preventDefault(); e.returnValue = ''; }
+});
+
+renderEditor();
+renderSettings();
+update();
+</script>
+</body>
+</html>
