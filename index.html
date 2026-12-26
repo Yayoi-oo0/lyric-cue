@@ -235,6 +235,9 @@ const DEFAULT_SETTINGS = {
 };
 const DEFAULT_SONGS = [
   { title: '好きすぎて滅！', lyrics: '' },
+  { title: 'ハピネス', lyrics: '' },
+  { title: 'あつまれ！パーティーピーポー', lyrics: '' },
+  { title: '烏', lyrics: '' },
   { title: '動作テスト用', lyrics: '# イントロ\n---\n# テスト\nこれは動作確認用のサンプルです\n1行が1回の表示になります\n2行に分けたいときは / こう書きます\nとても長い行は画面の横幅に収まるように自動で文字が小さくなります、こんなふうに\n{anim=charPop color=#ffd400} この行だけ黄色でポップ\n# 盛り上がり {anim=slam idle=pulse}\nこの見出しの下は全部ドン！で出て\nビートで脈打ちます\n{anim=charDrop} 行の設定は見出しより優先\n---\nおしまい' },
 ];
 
@@ -250,13 +253,22 @@ function load() {
       s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
       s.cueIdx = -1; s.blank = false;   // 起動時は必ず何も出さない状態から
       s.songIdx = Math.min(s.songIdx || 0, s.songs.length - 1);
+      if (!s.setlistV) addNewSongs(s);
       return s;
     }
   } catch (e) {}
   return { songs: DEFAULT_SONGS.map(x => ({ ...x })), songIdx: 0, cueIdx: -1, blank: false, settings: { ...DEFAULT_SETTINGS } };
 }
+// すでに保存済みのセットリストに、後から増えた曲を一度だけ足す（今ある曲・歌詞は変えない）
+function addNewSongs(s) {
+  const current = s.songs[s.songIdx];
+  const missing = DEFAULT_SONGS.filter(d => !d.lyrics && !s.songs.some(x => x.title === d.title)).map(d => ({ ...d }));
+  const test = s.songs.findIndex(x => x.title === '動作テスト用');
+  s.songs.splice(test < 0 ? s.songs.length : test, 0, ...missing);
+  s.songIdx = s.songs.indexOf(current);
+}
 function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify({ songs: state.songs, songIdx: state.songIdx, settings: state.settings }));
+  localStorage.setItem(STORE_KEY, JSON.stringify({ setlistV: 1, songs: state.songs, songIdx: state.songIdx, settings: state.settings }));
 }
 
 // 行タグ {anim=charPop color=#ff0000 size=12} を読む
