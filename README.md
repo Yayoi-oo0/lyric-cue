@@ -47,12 +47,20 @@
 
 ### 叛逆明朝を使う
 
-右側「フォント」で「叛逆明朝（要インストール）」を選びます。フォントは無断転載が禁止されているため、このリポジトリには入っていません。
+右側「フォント」で「叛逆明朝（要フォント）」を選びます。フォントは無断転載が禁止されているため、このリポジトリには入っていません。
 
 1. [配布ページ](https://www.fontspace.com/hangyaku-font-f31195) からダウンロードし、同梱の readme（禁止事項）を確認する
-2. **歌詞を出すPC** に `Hangyaku-G3rpg.ttf` をインストールして、ブラウザを再起動する
+2. `Hangyaku-G3rpg.ttf` を `fonts` フォルダに入れる（なければ `index.html` と同じ場所に作る）。PCへのインストールでもOK
+3. ブラウザを再読み込みする
 
-インストールしていないPCや、フォントに入っていない文字は、普通の明朝で表示されます。
+`fonts` に入れたファイルは Git の対象外です。別のPCで使うときは、そのPCでも同じ手順が必要です。
+フォントがないPCや、フォントに入っていない文字は、普通の明朝で表示されます。
+
+### 歌詞の高さ
+
+右側「高さ」のスライダーで、画面の一番下（0）から一番上（100）まで自由に決められます。動かすと「位置」が「自由」に切り替わります。「位置」を下・中央・上に戻すと、「高さ」は使われません。
+
+行ごとに変えるときは「行ごとの設定」の「高さ」か、`{height=30}` のように書きます。
 
 ### 曲ごとの設定
 
@@ -68,7 +76,7 @@
 
 ### 行ごとの設定
 
-歌詞欄で行をクリック → 右の「行ごとの設定」で登場・退場・表示中・位置・文字色・サイズ・長さを選ぶと、その行の頭にタグが書き込まれます。
+歌詞欄で行をクリック → 右の「行ごとの設定」で登場・退場・表示中・位置・高さ・文字色・サイズ・長さを選ぶと、その行の頭にタグが書き込まれます。
 
 ```
 {anim=charPop color=#ffd400} この行だけ黄色でポップ
@@ -79,7 +87,7 @@
 - 優先順位：全曲共通 → 曲ごと → 見出し → 行
 - キュー一覧に、その行の設定が青いラベルで出ます
 - 「▶ この行を試す」でプレビューだけで動きを確認できます
-- 手で書くときに使えるキー：`anim` `animOut` `idle` `position`(bottom/center/top) `color` `strokeColor` `stroke` `size` `margin` `spacing` `fade` `stagger` `bpm` `weight`(400/700/900)
+- 手で書くときに使えるキー：`anim` `animOut` `idle` `position`(bottom/center/top/free) `height`(0〜100) `color` `strokeColor` `stroke` `size` `margin` `spacing` `fade` `stagger` `bpm` `weight`(400/700/900)
 - 動きの値：登場 `none fade slideUp slideRight zoom slam glitch blur type charFade charRise charPop charDrop`／退場 `none fade slideUp slideDown zoom shrink glitch blur`／表示中 `none float pulse wave shake`
 
 「▶ プレビューで動きを試す」は操作画面のプレビューだけで再生されます（本番の出力には出ません）。

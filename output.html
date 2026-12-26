@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <title>歌詞出力</title>
 <style>
+  /* インストール済みならそれを、なければ fonts/ に置いたファイルを使う */
+  @font-face {
+    font-family: "叛逆明朝"; font-display: block;
+    src: local("叛逆明朝"), local("Hangyaku"), url("fonts/Hangyaku-G3rpg.ttf") format("truetype");
+  }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #00ff00; }
   body.live { cursor: none; }
   #stage { position: fixed; inset: 0; }
@@ -58,6 +63,11 @@ function applyStyle(el, s) {
   el.style.top = el.style.bottom = el.style.transform = '';
   if (s.position === 'top') el.style.top = s.margin + 'vh';
   else if (s.position === 'center') { el.style.top = '50%'; el.style.transform = 'translateY(-50%)'; }
+  else if (s.position === 'free') {
+    // 高さ 0 = 画面の一番下、100 = 一番上。どの値でも文字が画面からはみ出さない
+    const y = 100 - s.height;
+    el.style.top = y + '%'; el.style.transform = `translateY(${-y}%)`;
+  }
   else el.style.bottom = s.margin + 'vh';
 }
 
@@ -224,9 +234,13 @@ function render(msg) {
 window.addEventListener('message', e => {
   if (e.data && e.data.type === 'render') render(e.data);
 });
-window.addEventListener('resize', () => {
+function refit() {
   if (currentEl && settings) { applyStyle(currentEl, settings); fit(currentEl, settings); }
-});
+}
+window.addEventListener('resize', refit);
+// フォントは先に読み込み、読み込み後に幅を測り直す
+document.fonts.addEventListener('loadingdone', refit);
+document.fonts.load('10px "叛逆明朝"', '叛').catch(() => {});
 
 // 操作画面に接続を知らせる（再読み込みしても復帰できる）
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('lyric-cue') : null;

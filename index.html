@@ -124,6 +124,7 @@
       <div class="setting"><label>退場</label><select data-line="animOut"></select></div>
       <div class="setting"><label>表示中</label><select data-line="idle"></select></div>
       <div class="setting"><label>位置</label><select data-line="position"></select></div>
+      <div class="setting"><label>高さ</label><input type="number" min="0" max="100" step="0.5" data-line="height" placeholder="（そのまま）" title="0 = 一番下、100 = 一番上"></div>
       <div class="setting"><label>文字色</label><div class="pair"><input type="checkbox" id="lineColorOn" title="この行の文字色を変える"><input type="color" data-line="color" style="flex:1"></div></div>
       <div class="setting"><label>サイズ</label><input type="number" min="3" max="25" step="0.5" data-line="size" placeholder="（そのまま）"></div>
       <div class="setting"><label>長さ(ms)</label><input type="number" min="0" max="2000" step="50" data-line="fade" placeholder="（そのまま）"></div>
@@ -155,14 +156,15 @@
     <div class="setting"><label>フチの太さ</label><div class="pair"><input type="range" min="0" max="12" step="0.5" data-setting="stroke"><output></output></div></div>
     <div class="setting"><label>文字サイズ</label><div class="pair"><input type="range" min="3" max="25" step="0.5" data-setting="size"><output></output></div></div>
     <div class="setting"><label>位置</label>
-      <select data-setting="position"><option value="bottom">下</option><option value="center">中央</option><option value="top">上</option></select>
+      <select data-setting="position"><option value="bottom">下</option><option value="center">中央</option><option value="top">上</option><option value="free">自由（高さで決める）</option></select>
     </div>
-    <div class="setting"><label>端からの距離</label><div class="pair"><input type="range" min="0" max="40" step="1" data-setting="margin"><output></output></div></div>
+    <div class="setting"><label>高さ</label><div class="pair"><input type="range" min="0" max="100" step="0.5" data-setting="height" title="0 = 一番下、100 = 一番上。動かすと位置が「自由」になります"><output></output></div></div>
+    <div class="setting"><label>端からの距離</label><div class="pair"><input type="range" title="位置が「下」「上」のときに使います" min="0" max="40" step="1" data-setting="margin"><output></output></div></div>
     <div class="setting"><label>フォント</label>
       <select data-setting="font">
         <option value='"Noto Sans JP","Yu Gothic","Meiryo",sans-serif'>ゴシック</option>
         <option value='"Noto Serif JP","Yu Mincho","MS Mincho",serif'>明朝</option>
-        <option value='"叛逆明朝","Hangyaku","Noto Serif JP","Yu Mincho","MS Mincho",serif'>叛逆明朝（要インストール）</option>
+        <option value='"叛逆明朝","Hangyaku","Noto Serif JP","Yu Mincho","MS Mincho",serif'>叛逆明朝（要フォント）</option>
         <option value='"M PLUS Rounded 1c","Kosugi Maru","HG丸ｺﾞｼｯｸM-PRO",sans-serif'>丸ゴシック</option>
         <option value='"BIZ UDPGothic","Meiryo",sans-serif'>UDゴシック</option>
       </select>
@@ -227,7 +229,7 @@
 const STORE_KEY = 'lyricCue.v1';
 const DEFAULT_SETTINGS = {
   bgPreset: '#00ff00', bg: '#00ff00', color: '#ffffff', strokeColor: '#1a1030', stroke: 5,
-  size: 9, position: 'bottom', margin: 8, font: '"Noto Sans JP","Yu Gothic","Meiryo",sans-serif',
+  size: 9, position: 'bottom', margin: 8, height: 20, font: '"Noto Sans JP","Yu Gothic","Meiryo",sans-serif',
   weight: '900', spacing: 0.04, fade: 400,
   anim: 'slideUp', animOut: 'fade', idle: 'none', stagger: 40, bpm: 120,
 };
@@ -270,6 +272,10 @@ function parseTag(str) {
     let v = m[2];
     if (typeof DEFAULT_SETTINGS[k] === 'number') { v = Number(v); if (isNaN(v)) continue; }
     o[k] = v;
+  }
+  if ('height' in o) {
+    o.height = Math.min(100, Math.max(0, o.height));
+    if (!('position' in o)) o.position = 'free';  // {height=30} だけでも効くように
   }
   return o;
 }
@@ -406,7 +412,7 @@ function renderSongs() {
 }
 
 // 行タグを一覧用の短い日本語に
-const TAG_NAMES = { color: '文字色', strokeColor: 'フチ色', stroke: 'フチ', size: 'サイズ', margin: '距離',
+const TAG_NAMES = { color: '文字色', strokeColor: 'フチ色', stroke: 'フチ', size: 'サイズ', margin: '距離', height: '高さ',
   spacing: '字間', fade: '長さ', stagger: '文字間隔', bpm: 'BPM', font: 'フォント', weight: '太さ' };
 function optionLabel(key, value) {
   const sel = document.querySelector(`#side select[data-setting="${key}"]`);
@@ -540,6 +546,7 @@ document.querySelectorAll('[data-setting]').forEach(el => {
     if (el.type === 'range' || el.type === 'number') v = Number(v);
     if (key === 'bpm' && !(v >= 40 && v <= 300)) return;
     editTarget(key)[key] = v;
+    if (key === 'height') editTarget(key).position = 'free';
     if (key === 'bgPreset' && v !== 'custom') state.settings.bg = v;
     if (key === 'bg') state.settings.bgPreset = 'custom';
     renderSettings(); save(); send();
@@ -570,7 +577,7 @@ document.getElementById('copyToAll').onclick = () => {
 
 // ---------- 行ごとの設定パネル ----------
 const lyricsEl = document.getElementById('lyricsInput');
-const LINE_KEYS = ['anim', 'animOut', 'idle', 'position', 'color', 'size', 'fade'];
+const LINE_KEYS = ['anim', 'animOut', 'idle', 'position', 'height', 'color', 'size', 'fade'];
 document.querySelectorAll('select[data-line]').forEach(sel => {
   const src = document.querySelector(`#side select[data-setting="${sel.dataset.line}"]`);
   sel.innerHTML = '<option value="">（そのまま）</option>' + src.innerHTML;
@@ -637,7 +644,7 @@ function toolTag() {
     if (v) o[k] = v;
   });
   if (document.getElementById('lineColorOn').checked) o.color = document.querySelector('[data-line="color"]').value;
-  ['size', 'fade'].forEach(k => {
+  ['height', 'size', 'fade'].forEach(k => {
     const v = document.querySelector(`[data-line="${k}"]`).value;
     if (v !== '' && !isNaN(Number(v))) o[k] = Number(v);
   });
@@ -649,6 +656,11 @@ lyricsEl.addEventListener('keyup', e => { if (e.key.startsWith('Arrow') || e.key
 document.querySelectorAll('.lineTool [data-line]').forEach(el => {
   el.addEventListener('change', () => {
     if (el.dataset.line === 'color') document.getElementById('lineColorOn').checked = true;
+    // 高さと位置の組み合わせをそろえる
+    const pos = document.querySelector('[data-line="position"]');
+    const height = document.querySelector('[data-line="height"]');
+    if (el === height) pos.value = height.value !== '' ? 'free' : pos.value === 'free' ? '' : pos.value;
+    if (el === pos && pos.value !== 'free') height.value = '';
     writeLine(toolTag());
   });
 });
