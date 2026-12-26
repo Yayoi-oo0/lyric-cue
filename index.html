@@ -110,6 +110,7 @@
     <h2>歌詞編集</h2>
     <input id="titleInput" placeholder="曲名">
     <textarea id="lyricsInput" style="margin-top:6px" placeholder="ここに歌詞を貼り付け（1行 = 1キュー）"></textarea>
+    <p class="hint" id="fileNote" hidden>⚠ この曲の歌詞は <code>lyrics.js</code> から読み込んでいます。ここや「行ごとの設定」での変更は、再読み込みするとファイルの内容に戻ります。残したい変更はファイルにも書いてください。</p>
     <p class="hint">
       1行が1回の表示です。空行は無視されます。<br>
       <code> / </code>（前後に半角スペース）で画面上の改行<br>
@@ -225,6 +226,8 @@
   </section>
 </main>
 
+<!-- 歌詞ファイル（なくても動く） -->
+<script src="lyrics.js" charset="utf-8" onload="if (!window.LYRICS) alert('lyrics.js を読み込めませんでした。書き方（` や , の抜け）を確認してください。')"></script>
 <script>
 const STORE_KEY = 'lyricCue.v1';
 const DEFAULT_SETTINGS = {
@@ -242,6 +245,7 @@ const DEFAULT_SONGS = [
 ];
 
 let state = load();
+applyLyricsFile(state);
 let outWin = null;
 const preview = document.getElementById('preview');
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('lyric-cue') : null;
@@ -266,6 +270,21 @@ function addNewSongs(s) {
   const test = s.songs.findIndex(x => x.title === '動作テスト用');
   s.songs.splice(test < 0 ? s.songs.length : test, 0, ...missing);
   s.songIdx = s.songs.indexOf(current);
+}
+// lyrics.js に歌詞が書いてある曲は、ファイルの内容を優先する
+function fileLyrics(title) {
+  const f = window.LYRICS;
+  const v = f && Object.prototype.hasOwnProperty.call(f, title) ? f[title] : '';
+  return typeof v === 'string' ? v.trim() : '';
+}
+function applyLyricsFile(s) {
+  for (const title of Object.keys(window.LYRICS || {})) {
+    const lyrics = fileLyrics(title);
+    if (!lyrics) continue;
+    const hit = s.songs.filter(x => x.title === title);
+    if (hit.length) hit.forEach(x => x.lyrics = lyrics);
+    else s.songs.push({ title, lyrics });
+  }
 }
 function save() {
   localStorage.setItem(STORE_KEY, JSON.stringify({ setlistV: 1, songs: state.songs, songIdx: state.songIdx, settings: state.settings }));
@@ -501,6 +520,7 @@ function renderCues() {
 function renderEditor() {
   document.getElementById('titleInput').value = song().title;
   document.getElementById('lyricsInput').value = song().lyrics;
+  document.getElementById('fileNote').hidden = !fileLyrics(song().title);
   loadLineTool();
 }
 
