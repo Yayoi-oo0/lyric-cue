@@ -78,6 +78,7 @@
   <h1>LYRIC CUE</h1>
   <button id="openOut" class="primary">出力ウィンドウを開く</button>
   <span id="outStatus">出力: 未接続</span>
+  <button id="fileBtn">ファイル保存</button>
   <span class="keys">次: Space / → / PgDn　前: ← / PgUp　消す: B / .　曲: ↑ ↓</span>
 </header>
 <main>
@@ -110,7 +111,7 @@
     <h2>歌詞編集</h2>
     <input id="titleInput" placeholder="曲名">
     <textarea id="lyricsInput" style="margin-top:6px" placeholder="ここに歌詞を貼り付け（1行 = 1キュー）"></textarea>
-    <p class="hint" id="fileNote" hidden>⚠ この曲の歌詞は <code>lyrics.js</code> から読み込んでいます。ここや「行ごとの設定」での変更は、再読み込みするとファイルの内容に戻ります。残したい変更はファイルにも書いてください。</p>
+    <p class="hint" id="fileNote" hidden>⚠ この曲の歌詞は <code>lyrics.js</code> から読み込んでいます。ここや「行ごとの設定」での変更は、上の「ファイル保存」がオンならファイルにも書き込まれます。</p>
     <p class="hint">
       1行が1回の表示です。空行は無視されます。<br>
       <code> / </code>（前後に半角スペース）で画面上の改行<br>
@@ -228,6 +229,8 @@
 
 <!-- 歌詞ファイル（なくても動く） -->
 <script src="lyrics.js" charset="utf-8" onload="if (!window.LYRICS) alert('lyrics.js を読み込めませんでした。書き方（` や , の抜け）を確認してください。')"></script>
+<!-- 見た目・動きの設定ファイル（「ファイル保存」をオンにすると自動で作られる） -->
+<script src="settings.js" charset="utf-8" onload="if (!window.LYRIC_SETTINGS) alert('settings.js を読み込めませんでした。ファイルの内容を確認してください。')"></script>
 <script>
 const STORE_KEY = 'lyricCue.v1';
 const DEFAULT_SETTINGS = {
@@ -245,7 +248,12 @@ const DEFAULT_SONGS = [
 ];
 
 let state = load();
+// ファイルとの同期の記録。seen = 最後に確認したファイルの内容、dirty = まだファイルに書いていない変更
+const sync = { settingsSeen: null, lyricsSeen: {}, dirtySettings: false, dirtyLyrics: {}, ...state.sync };
+delete state.sync;
 applyLyricsFile(state);
+applySettingsFile(state);
+let lastSettings = JSON.stringify(settingsData(state));
 let outWin = null;
 const preview = document.getElementById('preview');
 const bc = 'BroadcastChannel' in window ? new BroadcastChannel('lyric-cue') : null;
@@ -255,6 +263,7 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (s && Array.isArray(s.songs) && s.songs.length) {
       s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
+      s.sync = s.sync || { dirtySettings: true };  // この機能より前の設定は、まだファイルにない変更として扱う
       s.cueIdx = -1; s.blank = false;   // 起動時は必ず何も出さない状態から
       s.songIdx = Math.min(s.songIdx || 0, s.songs.length - 1);
       if (!s.setlistV) addNewSongs(s);
@@ -280,14 +289,209 @@ function fileLyrics(title) {
 function applyLyricsFile(s) {
   for (const title of Object.keys(window.LYRICS || {})) {
     const lyrics = fileLyrics(title);
-    if (!lyrics) continue;
     const hit = s.songs.filter(x => x.title === title);
+    if (sync.dirtyLyrics[title] && hit.length) {
+      // 画面での変更がまだ書き込まれていない。ファイルも変わっていたらどちらを使うか聞く
+      const changed = lyrics !== (sync.lyricsSeen[title] || '');
+      if (!changed || !confirm(`「${title}」の歌詞が、lyrics.js と画面の両方で変わっています。\nOK：lyrics.js の内容を使う\nキャンセル：画面の内容を使う`)) {
+        sync.lyricsSeen[title] = lyrics;
+        continue;
+      }
+    }
+    sync.lyricsSeen[title] = lyrics;
+    delete sync.dirtyLyrics[title];
+    if (!lyrics) continue;
     if (hit.length) hit.forEach(x => x.lyrics = lyrics);
     else s.songs.push({ title, lyrics });
   }
 }
+// ---------- 設定ファイル ----------
+function settingsData(s) {
+  const songs = {};
+  s.songs.forEach(x => { if (x.settings) songs[x.title] = x.settings; });
+  return { common: s.settings, songs };
+}
+function cleanSettings(o) {
+  const out = {};
+  for (const k of Object.keys(DEFAULT_SETTINGS)) {
+    if (o && typeof o[k] === typeof DEFAULT_SETTINGS[k]) out[k] = o[k];
+  }
+  return out;
+}
+function applySettingsFile(s) {
+  const f = window.LYRIC_SETTINGS;
+  if (!f) return;
+  const raw = JSON.stringify(f);
+  const changed = raw !== sync.settingsSeen;
+  const same = raw === JSON.stringify(settingsData(s));
+  sync.settingsSeen = raw;
+  if (sync.dirtySettings && !same &&
+    (!changed || !confirm('見た目・動きの設定が、settings.js と画面で違っています。\nOK：settings.js の内容を使う\nキャンセル：画面の内容を使う'))) return;
+  sync.dirtySettings = false;
+  s.settings = { ...DEFAULT_SETTINGS, ...cleanSettings(f.common) };
+  const songs = f.songs || {};
+  s.songs.forEach(x => {
+    if (Object.prototype.hasOwnProperty.call(songs, x.title)) x.settings = cleanSettings(songs[x.title]);
+    else delete x.settings;
+  });
+  Object.keys(songs).forEach(title => {
+    if (!s.songs.some(x => x.title === title)) s.songs.push({ title, lyrics: '', settings: cleanSettings(songs[title]) });
+  });
+}
+function store() {
+  localStorage.setItem(STORE_KEY, JSON.stringify({ setlistV: 1, songs: state.songs, songIdx: state.songIdx, settings: state.settings, sync }));
+}
 function save() {
-  localStorage.setItem(STORE_KEY, JSON.stringify({ setlistV: 1, songs: state.songs, songIdx: state.songIdx, settings: state.settings }));
+  const now = JSON.stringify(settingsData(state));
+  if (now !== lastSettings) { lastSettings = now; sync.dirtySettings = true; }
+  store();
+  scheduleWrite();
+}
+function lyricsEdited(s) {
+  if (s.lyrics.trim() === fileLyrics(s.title)) delete sync.dirtyLyrics[s.title];
+  else sync.dirtyLyrics[s.title] = true;
+}
+
+// ---------- ファイルへの書き込み（Chrome / Edge） ----------
+let dir = null, dirReady = false, writeTimer = 0, writeError = '';
+let writeChain = Promise.resolve();
+const hasDirty = () => sync.dirtySettings || Object.keys(sync.dirtyLyrics).length > 0;
+
+function showFileStatus() {
+  const b = document.getElementById('fileBtn');
+  const [text, title] =
+    !window.showDirectoryPicker ? ['ファイル保存: 非対応', 'Chrome か Edge で開いてください']
+    : writeError ? ['⚠ ファイル保存: エラー', writeError + '（クリックで再試行）']
+    : !dirReady ? [dir ? '📁 ファイル保存を再開' : '📁 ファイル保存をオンにする', '設定の変更を settings.js に、歌詞の変更を lyrics.js に自動で書き込みます']
+    : [hasDirty() ? 'ファイル: 保存中…' : '✓ ファイル: 保存済み', `「${dir.name}」フォルダに自動保存しています`];
+  b.textContent = text; b.title = title;
+  b.disabled = !window.showDirectoryPicker;
+}
+function scheduleWrite() {
+  showFileStatus();
+  if (!dirReady || !hasDirty()) return;
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(queueWrite, 600);
+}
+function queueWrite() {
+  writeChain = writeChain.then(writeFiles).then(() => { writeError = ''; }, e => { writeError = e.message || String(e); }).then(showFileStatus);
+  return writeChain;
+}
+async function readText(name) {
+  try { return await (await (await dir.getFileHandle(name)).getFile()).text(); }
+  catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+}
+async function writeText(name, text) {
+  const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+  await w.write(text);
+  await w.close();
+}
+// ファイルの中身を読み取る（index.html が読み込むのと同じ JS）
+function evalFile(text, key, name) {
+  const w = {};
+  try { new Function('window', text)(w); } catch (e) { throw new Error(name + ' の書き方に誤りがあります'); }
+  if (!w[key]) throw new Error(name + ' の書き方に誤りがあります');
+  return w[key];
+}
+async function writeFiles() {
+  if (sync.dirtySettings) {
+    const disk = await readText('settings.js');
+    if (disk !== null && JSON.stringify(evalFile(disk, 'LYRIC_SETTINGS', 'settings.js')) !== sync.settingsSeen) {
+      throw new Error('settings.js が別の場所で変更されています。この画面を再読み込みしてください');
+    }
+    const data = settingsData(state), json = JSON.stringify(data);
+    await writeText('settings.js', '// 見た目・動きの設定。操作画面で変えると自動で書き換わる。common = 全曲共通、songs = 曲ごと\n'
+      + 'window.LYRIC_SETTINGS = ' + JSON.stringify(data, null, 2) + ';\n');
+    sync.settingsSeen = json;
+    if (JSON.stringify(settingsData(state)) === json) sync.dirtySettings = false;
+    store();
+  }
+  const titles = Object.keys(sync.dirtyLyrics);
+  if (!titles.length) return;
+  let text = await readText('lyrics.js');
+  if (text === null) text = '// 歌詞ファイル。 ` と ` の間に歌詞を書く。1行 = 1回の表示\nwindow.LYRICS = {\n\n};\n';
+  const done = {};
+  for (const title of titles) {
+    const s = state.songs.find(x => x.title === title);
+    if (!s) { delete sync.dirtyLyrics[title]; continue; }  // 削除・改名された曲
+    const cur = evalFile(text, 'LYRICS', 'lyrics.js')[title];
+    if ((typeof cur === 'string' ? cur.trim() : '') !== (sync.lyricsSeen[title] || '')) {
+      throw new Error('lyrics.js が別の場所で変更されています。この画面を再読み込みしてください');
+    }
+    done[title] = s.lyrics.trim();
+    text = replaceLyrics(text, title, done[title]);
+  }
+  if (Object.keys(done).length) await writeText('lyrics.js', text);
+  for (const [title, v] of Object.entries(done)) {
+    sync.lyricsSeen[title] = v;
+    (window.LYRICS = window.LYRICS || {})[title] = v;
+    const s = state.songs.find(x => x.title === title);
+    if (!s || s.lyrics.trim() === v) delete sync.dirtyLyrics[title];
+  }
+  store();
+  document.getElementById('fileNote').hidden = !fileLyrics(song().title);
+}
+// その曲の ` ` の中だけを差し替える。ほかの曲やコメントには触らない
+function replaceLyrics(text, title, lyrics) {
+  const before = evalFile(text, 'LYRICS', 'lyrics.js');
+  let body = '`\n' + lyrics.replace(/\r\n?/g, '\n').replace(/[\\`]/g, '\\$&').replace(/\$\{/g, '\\${') + '\n`';
+  if (text.includes('\r\n')) body = body.replace(/\n/g, '\r\n');
+  const t = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('((["\']?)' + t + '\\2\\s*:\\s*)`(?:\\\\[\\s\\S]|[^`\\\\])*`');
+  let out;
+  if (re.test(text)) out = text.replace(re, (m, head) => head + body);
+  else {
+    const end = text.lastIndexOf('}');
+    const head = text.slice(0, end).trimEnd();
+    out = head + (/[,{]$/.test(head) ? '' : ',') + '\n\n' + JSON.stringify(title) + ': ' + body + ',\n\n' + text.slice(end);
+  }
+  // 書き込む前に、狙った曲だけが変わっていることを確かめる
+  const after = evalFile(out, 'LYRICS', 'lyrics.js');
+  const ok = String(after[title]).trim() === lyrics.replace(/\r\n?/g, '\n') &&
+    Object.keys({ ...before, ...after }).every(k => k === title || before[k] === after[k]);
+  if (!ok) throw new Error(`lyrics.js の「${title}」を書き換えられませんでした`);
+  return out;
+}
+// 選んだフォルダをブラウザに覚えておく
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('lyricCue', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const req = fn(open.result.transaction('kv', mode).objectStore('kv'));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    };
+  });
+}
+async function startWriting() {
+  dirReady = true;
+  if (await readText('settings.js') === null) sync.dirtySettings = true;
+  await queueWrite();
+}
+async function connectFolder() {
+  try {
+    if (dirReady) { await queueWrite(); return; }
+    if (dir && await dir.requestPermission({ mode: 'readwrite' }) === 'granted') { await startWriting(); return; }
+    const d = await window.showDirectoryPicker({ id: 'lyric-cue', mode: 'readwrite' });
+    try { await d.getFileHandle('index.html'); await d.getFileHandle('output.html'); }
+    catch (e) { alert('index.html と output.html が入っているフォルダ（lyric-cue）を選んでください。'); return; }
+    dir = d;
+    await idb('readwrite', st => st.put(d, 'dir')).catch(() => {});
+    await startWriting();
+  } catch (e) {
+    if (e.name !== 'AbortError') writeError = e.message;
+  } finally { showFileStatus(); }
+}
+async function restoreFolder() {
+  showFileStatus();
+  if (!window.showDirectoryPicker) return;
+  try {
+    dir = await idb('readonly', st => st.get('dir')) || null;
+    if (dir && await dir.queryPermission({ mode: 'readwrite' }) === 'granted') await startWriting();
+  } catch (e) { dirReady = false; dir = null; }
+  showFileStatus();
 }
 
 // 行タグ {anim=charPop color=#ff0000 size=12} を読む
@@ -566,6 +770,7 @@ document.getElementById('titleInput').addEventListener('input', e => {
 });
 document.getElementById('lyricsInput').addEventListener('input', e => {
   song().lyrics = e.target.value;
+  lyricsEdited(song());
   const n = parsed().cues.length;
   if (state.cueIdx > n) state.cueIdx = n;
   save(); renderCues(); send();
@@ -771,6 +976,7 @@ document.getElementById('importFile').onchange = async e => {
       return out;
     });
     state.settings = { ...DEFAULT_SETTINGS, ...data.settings };
+    state.songs.forEach(lyricsEdited);
     state.songIdx = 0; state.cueIdx = -1; state.blank = false;
     renderEditor(); renderSettings(); update();
   } catch (err) { alert('読み込みに失敗しました: ' + err.message); }
@@ -804,6 +1010,8 @@ window.addEventListener('beforeunload', e => {
 renderEditor();
 renderSettings();
 update();
+document.getElementById('fileBtn').onclick = connectFolder;
+restoreFolder();
 </script>
 </body>
 </html>
